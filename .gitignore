@@ -9,3 +9,17 @@ Output_Files/
 *.doc
 *.docs
 *.docx
+
+# Virtual Environments
+venv/
+.venv/
+
+# Python Cache
+__pycache__/
+*.pyc
+
+# Environment Variables
+.env
+
+# Streamlit Secrets
+.streamlit/secrets.toml
