@@ -1,25 +1,64 @@
+
+# =================================
+# Input and Output Files
+# =================================
 Input_Files/
 Output_Files/
 
+# Excel Files
 *.xlsx
 *.xls
 *.xlsm
 *.xlsb
+
+# CSV Files
 *.csv
+
+# Word Files
 *.doc
-*.docs
 *.docx
 
+# =================================
 # Virtual Environments
+# =================================
 venv/
 .venv/
+env/
 
+# =================================
 # Python Cache
+# =================================
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 
+# =================================
 # Environment Variables
+# =================================
 .env
+.env.*
 
+# Allow example environment file
+!.env.example
+
+# =================================
 # Streamlit Secrets
+# =================================
 .streamlit/secrets.toml
+
+# =================================
+# IDE and Editor
+# =================================
+.vscode/
+.idea/
+
+# =================================
+# Operating System
+# =================================
+.DS_Store
+Thumbs.db
+
+# =================================
+# Logs
+# =================================
+*.log
