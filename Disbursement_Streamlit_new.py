@@ -1,3 +1,4 @@
+
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -31,18 +32,18 @@ with col3:
         type=["xlsx", "xlsb"]
     )
 
+
 # =====================================================
 # HELPER FUNCTION
 # =====================================================
 def prepare_df(df):
 
-    # Clean column names
     df.columns = df.columns.astype(str).str.strip()
 
-    # Remove duplicate columns
     df = df.loc[:, ~df.columns.duplicated()]
 
     return df.astype(str)
+
 
 # =====================================================
 # STANDARDIZE COLUMN NAMES
@@ -55,24 +56,18 @@ def standardize(df):
 
         key = col.replace(" ", "").lower()
 
-        # AcType
         if key in ["actype", "at"]:
             rename_dict[col] = "AcType"
 
-        # Loan Type
-        if key in ["loantype"]:
-            rename_dict[col] = "Loan Type"
-
-        # Branch Name
         if key in ["branchname", "branch"]:
             rename_dict[col] = "BranchName"
 
     df = df.rename(columns=rename_dict)
 
-    # Remove duplicate columns
     df = df.loc[:, ~df.columns.duplicated()]
 
     return df
+
 
 # =====================================================
 # PROCESS BUTTON
@@ -185,7 +180,9 @@ if st.button("🚀 Run Mapping"):
         # =====================================================
         main_map = main_df[
             main_df["Loan Type"].notna()
-        ][["AcType", "BranchName", "Loan Type"]].drop_duplicates()
+        ][
+            ["AcType", "BranchName", "Loan Type"]
+        ].drop_duplicates()
 
         # =====================================================
         # FIRST MERGE → DUELIST
@@ -213,7 +210,9 @@ if st.button("🚀 Run Mapping"):
         # =====================================================
         ytd_map = ytd_df[
             ytd_df["Loan Type"].notna()
-        ][["AcType", "BranchName", "Loan Type"]].drop_duplicates()
+        ][
+            ["AcType", "BranchName", "Loan Type"]
+        ].drop_duplicates()
 
         # =====================================================
         # SECOND MERGE → YTD
@@ -237,6 +236,53 @@ if st.button("🚀 Run Mapping"):
         )
 
         # =====================================================
+        # POSITION LOAN TYPE BEFORE MAINCODE
+        # =====================================================
+        if "MainCode" in disb_df.columns:
+
+            cols = disb_df.columns.tolist()
+
+            cols.remove("Loan Type")
+
+            maincode_position = cols.index("MainCode")
+
+            cols.insert(maincode_position, "Loan Type")
+
+            disb_df = disb_df[cols]
+
+        # =====================================================
+        # CONVERT AMOUNT TO NUMERIC
+        # =====================================================
+        if "Amount" in disb_df.columns:
+
+            disb_df["Amount"] = pd.to_numeric(
+                disb_df["Amount"],
+                errors="coerce"
+            )
+
+        # =====================================================
+        # CREATE SUMMARY
+        # =====================================================
+        unique_disb = (
+            disb_df
+            .groupby("Loan Type", dropna=False)
+            .size()
+            .reset_index(name="Count")
+            .sort_values(
+                by="Loan Type",
+                ascending=True,
+                na_position="last"
+            )
+        )
+
+        # =====================================================
+        # UNMATCHED DATA
+        # =====================================================
+        unmatched = disb_df[
+            disb_df["Loan Type"].isna()
+        ].copy()
+
+        # =====================================================
         # SHOW DATA
         # =====================================================
         tab1, tab2 = st.tabs(
@@ -249,35 +295,25 @@ if st.button("🚀 Run Mapping"):
                 f"Total disbursed: {len(disb_df)}"
             )
 
-            unique_disb = (
-                disb_df
-                .groupby("Loan Type")
-                .size()
-                .reset_index(name="Count")
-                .sort_values(by="Loan Type", ascending=True)
-            )
+            st.subheader("Loan Type Summary")
 
             st.dataframe(
                 unique_disb,
                 use_container_width=False
             )
 
+            st.subheader("Mapped Disbursement Details")
+
             disb_df = disb_df.sort_values(
                 by="Loan Type",
-                ascending=True
+                ascending=True,
+                na_position="last"
             )
 
             st.dataframe(
                 disb_df,
                 use_container_width=True
             )
-
-        # =====================================================
-        # UNMATCHED
-        # =====================================================
-        unmatched = disb_df[
-            disb_df["Loan Type"].isna()
-        ]
 
         with tab2:
 
@@ -288,16 +324,6 @@ if st.button("🚀 Run Mapping"):
             st.dataframe(
                 unmatched,
                 use_container_width=True
-            )
-
-        # =====================================================
-        # CONVERT AMOUNT TO NUMERIC
-        # =====================================================
-        if "Amount" in disb_df.columns:
-
-            disb_df["Amount"] = pd.to_numeric(
-                disb_df["Amount"],
-                errors="coerce"
             )
 
         # =====================================================
@@ -314,6 +340,18 @@ if st.button("🚀 Run Mapping"):
                 writer,
                 index=False,
                 sheet_name="Mapped_Data"
+            )
+
+            unmatched.to_excel(
+                writer,
+                index=False,
+                sheet_name="Unmatched"
+            )
+
+            unique_disb.to_excel(
+                writer,
+                index=False,
+                sheet_name="Loan_Type_Summary"
             )
 
         buffer.seek(0)
