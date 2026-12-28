@@ -60,7 +60,7 @@ def standardize(df):
             rename_dict[col] = "AcType"
 
         # Loan Type
-        if key in ["loantype", "oldacnum"]:
+        if key in ["loantype"]:
             rename_dict[col] = "Loan Type"
 
         # Branch Name

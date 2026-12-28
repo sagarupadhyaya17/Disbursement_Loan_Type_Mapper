@@ -80,7 +80,7 @@ if st.button("🚀 Run Mapping"):
                 if key in ["actype", "at"]:
                     rename_dict[col] = "AcType"
 
-                if key in ["loantype", "oldacnum"]:
+                if key in ["loantype"]:
                     rename_dict[col] = "Loan Type"
 
                 if key in ["branchname", "branch"]:
