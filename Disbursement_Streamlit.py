@@ -28,7 +28,7 @@ with col2:
 
 with col3:
     main_file = st.file_uploader(
-        "Upload Main File",
+        "Upload Duelist File",
         type=["xlsx", "xlsb"]
     )
 
@@ -38,13 +38,35 @@ with col3:
 # =====================================================
 def prepare_df(df):
 
-    # Clean column names
     df.columns = df.columns.astype(str).str.strip()
 
-    # Remove duplicate columns
     df = df.loc[:, ~df.columns.duplicated()]
 
     return df.astype(str)
+
+
+# =====================================================
+# STANDARDIZE COLUMN NAMES
+# =====================================================
+def standardize(df):
+
+    rename_dict = {}
+
+    for col in df.columns:
+
+        key = col.replace(" ", "").lower()
+
+        if key in ["actype", "at"]:
+            rename_dict[col] = "AcType"
+
+        if key in ["branchname", "branch"]:
+            rename_dict[col] = "BranchName"
+
+    df = df.rename(columns=rename_dict)
+
+    df = df.loc[:, ~df.columns.duplicated()]
+
+    return df
 
 
 # =====================================================
@@ -53,48 +75,64 @@ def prepare_df(df):
 if st.button("🚀 Run Mapping"):
 
     if not (disbursement_file and ytd_file and main_file):
+
         st.error("Please upload all three files.")
         st.stop()
 
     with st.spinner("Processing mapping..."):
 
         # =====================================================
-        # READ FILES
+        # READ DISBURSEMENT FILE
         # =====================================================
         if disbursement_file.name.endswith(".xlsb"):
+
             disb_df = pd.read_excel(
                 disbursement_file,
                 dtype=str,
                 engine="pyxlsb"
             )
+
         else:
+
             disb_df = pd.read_excel(
                 disbursement_file,
                 dtype=str
             )
 
+        # =====================================================
+        # READ YTD FILE
+        # =====================================================
         if ytd_file.name.endswith(".xlsb"):
+
             ytd_df = pd.read_excel(
                 ytd_file,
                 sheet_name="YTD",
                 dtype=str,
                 engine="pyxlsb"
             )
+
         else:
+
             ytd_df = pd.read_excel(
                 ytd_file,
                 sheet_name="YTD",
                 dtype=str
             )
 
+        # =====================================================
+        # READ DUELIST FILE
+        # =====================================================
         if main_file.name.endswith(".xlsb"):
+
             main_df = pd.read_excel(
                 main_file,
                 sheet_name="Mainsheet",
                 dtype=str,
                 engine="pyxlsb"
             )
+
         else:
+
             main_df = pd.read_excel(
                 main_file,
                 sheet_name="Mainsheet",
@@ -102,39 +140,25 @@ if st.button("🚀 Run Mapping"):
             )
 
         # =====================================================
-        # CLEAN COLUMNS
+        # CLEAN DATAFRAMES
         # =====================================================
         disb_df = prepare_df(disb_df)
         ytd_df = prepare_df(ytd_df)
         main_df = prepare_df(main_df)
 
-        # =====================================================
-        # STANDARDIZE COLUMN NAMES
-        # =====================================================
-        def standardize(df):
-
-            rename_dict = {}
-
-            for col in df.columns:
-
-                key = col.replace(" ", "").lower()
-
-                if key in ["actype", "at"]:
-                    rename_dict[col] = "AcType"
-
-                if key in ["branchname", "branch"]:
-                    rename_dict[col] = "BranchName"
-
-            df = df.rename(columns=rename_dict)
-
-            # Remove duplicates after renaming
-            df = df.loc[:, ~df.columns.duplicated()]
-
-            return df
-
         disb_df = standardize(disb_df)
         ytd_df = standardize(ytd_df)
         main_df = standardize(main_df)
+
+        # =====================================================
+        # REMOVE UNNECESSARY COLUMNS
+        # =====================================================
+
+        disb_df.drop(
+            columns=["OldAcNum"],
+            errors="ignore",
+            inplace=True
+        )
 
         # =====================================================
         # CLEAN VALUES
@@ -153,7 +177,7 @@ if st.button("🚀 Run Mapping"):
                     )
 
         # =====================================================
-        # REMOVE ACTYPE 4Z
+        # REMOVE 4Z
         # =====================================================
         if "AcType" in disb_df.columns:
 
@@ -162,78 +186,63 @@ if st.button("🚀 Run Mapping"):
             ]
 
         # =====================================================
-        # MAPPING FUNCTION
+        # CREATE DUELIST MAPPING
         # =====================================================
-        def get_loan_type(row, ref_df):
-
-            if (
-                "AcType" not in ref_df.columns
-                or "Loan Type" not in ref_df.columns
-            ):
-                return np.nan
-
-            actype = row.get("AcType")
-            branch = row.get("BranchName")
-
-            temp = ref_df[
-                ref_df["AcType"] == actype
-            ]
-
-            if temp.empty:
-                return np.nan
-
-            unique_loans = (
-                temp["Loan Type"]
-                .dropna()
-                .unique()
-            )
-
-            # If only one Loan Type exists for AcType
-            if len(unique_loans) == 1:
-                return unique_loans[0]
-
-            # If multiple Loan Types exist, check BranchName
-            if (
-                pd.notna(branch)
-                and "BranchName" in ref_df.columns
-            ):
-
-                temp2 = temp[
-                    temp["BranchName"] == branch
-                ]
-
-                unique_loans2 = (
-                    temp2["Loan Type"]
-                    .dropna()
-                    .unique()
-                )
-
-                if len(unique_loans2) == 1:
-                    return unique_loans2[0]
-
-            return np.nan
+        main_map = main_df[
+            main_df["Loan Type"].notna()
+        ][
+            ["AcType", "BranchName", "Loan Type"]
+        ].drop_duplicates()
 
         # =====================================================
-        # APPLY MAPPING - MAIN FILE FIRST
+        # FIRST MERGE → DUELIST
         # =====================================================
-        if "Loan Type" not in disb_df.columns:
-            disb_df["Loan Type"] = np.nan
+        disb_df = disb_df.merge(
+            main_map,
+            on=["AcType", "BranchName"],
+            how="left",
+            suffixes=("", "_main")
+        )
 
-        disb_df["Loan Type"] = disb_df.apply(
-            lambda row: get_loan_type(row, main_df)
-            if pd.isna(row["Loan Type"])
-            else row["Loan Type"],
-            axis=1
+        # Fill blank Loan Type from Duelist
+        disb_df["Loan Type"] = disb_df["Loan Type"].fillna(
+            disb_df["Loan Type_main"]
+        )
+
+        # Remove extra column
+        disb_df.drop(
+            columns=["Loan Type_main"],
+            inplace=True
         )
 
         # =====================================================
-        # APPLY MAPPING - YTD FILE SECOND
+        # CREATE YTD MAPPING
         # =====================================================
-        disb_df["Loan Type"] = disb_df.apply(
-            lambda row: get_loan_type(row, ytd_df)
-            if pd.isna(row["Loan Type"])
-            else row["Loan Type"],
-            axis=1
+        ytd_map = ytd_df[
+            ytd_df["Loan Type"].notna()
+        ][
+            ["AcType", "BranchName", "Loan Type"]
+        ].drop_duplicates()
+
+        # =====================================================
+        # SECOND MERGE → YTD
+        # =====================================================
+        disb_df = disb_df.merge(
+            ytd_map,
+            on=["AcType", "BranchName"],
+            how="left",
+            suffixes=("", "_ytd")
+        )
+
+        # Fill remaining blank Loan Type
+        disb_df["Loan Type"] = disb_df["Loan Type"].fillna(
+            disb_df["Loan Type_ytd"]
+        )
+
+        # Remove extra column
+        disb_df.drop(
+            columns=["Loan Type_ytd"],
+            inplace=True
         )
 
         # =====================================================
@@ -262,29 +271,38 @@ if st.button("🚀 Run Mapping"):
             )
 
         # =====================================================
+        # CREATE SUMMARY
+        # =====================================================
+        unique_disb = (
+            disb_df
+            .groupby("Loan Type", dropna=False)
+            .size()
+            .reset_index(name="Count")
+            .sort_values(
+                by="Loan Type",
+                ascending=True,
+                na_position="last"
+            )
+        )
+
+        # =====================================================
+        # UNMATCHED DATA
+        # =====================================================
+        unmatched = disb_df[
+            disb_df["Loan Type"].isna()
+        ].copy()
+
+        # =====================================================
         # SHOW DATA
         # =====================================================
-        tab1, tab2 = st.tabs([
-            "📊 Mapped Data",
-            "⚠ Unmatched"
-        ])
+        tab1, tab2 = st.tabs(
+            ["📊 Mapped Data", "⚠ Unmatched"]
+        )
 
         with tab1:
 
             st.write(
                 f"Total disbursed: {len(disb_df)}"
-            )
-
-            unique_disb = (
-                disb_df
-                .groupby("Loan Type", dropna=False)
-                .size()
-                .reset_index(name="Count")
-                .sort_values(
-                    by="Loan Type",
-                    ascending=True,
-                    na_position="last"
-                )
             )
 
             st.subheader("Loan Type Summary")
@@ -307,13 +325,6 @@ if st.button("🚀 Run Mapping"):
                 use_container_width=True
             )
 
-        # =====================================================
-        # UNMATCHED DATA
-        # =====================================================
-        unmatched = disb_df[
-            disb_df["Loan Type"].isna()
-        ]
-
         with tab2:
 
             st.write(
@@ -326,7 +337,7 @@ if st.button("🚀 Run Mapping"):
             )
 
         # =====================================================
-        # DOWNLOAD
+        # DOWNLOAD EXCEL
         # =====================================================
         buffer = io.BytesIO()
 
